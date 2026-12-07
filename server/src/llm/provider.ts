@@ -78,14 +78,16 @@ export class ClaudeProvider implements LLMProvider {
 export class GroqProvider implements LLMProvider {
   readonly name = 'groq' as const;
   private readonly client = new Groq({ apiKey: process.env.GROQ_API_KEY });
-  readonly model = process.env.GROQ_MODEL ?? 'llama-3.3-70b-versatile';
+  readonly model = process.env.GROQ_MODEL ?? 'openai/gpt-oss-120b';
 
   async writeNarrative(req: NarrativeRequest): Promise<string> {
     const completion = await this.client.chat.completions.create(
       {
         model: this.model,
         temperature: 0.2,
-        max_completion_tokens: 300,
+        // gpt-oss models reason before answering: keep reasoning light and leave room for the answer.
+        ...(this.model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' as const, include_reasoning: false } : {}),
+        max_completion_tokens: 1024,
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
           {
