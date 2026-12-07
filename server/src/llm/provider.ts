@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import Groq from 'groq-sdk';
 
 /**
  * LLM abstraction. Agents depend on this interface, never on a vendor SDK.
@@ -11,8 +12,15 @@ export interface NarrativeRequest {
   rationale: string[];
 }
 
+export type LLMProviderName = 'mock-llm' | 'claude' | 'groq';
+
+const SYSTEM_PROMPT =
+  'You write short, factual explanations of bank onboarding review outcomes for a compliance reviewer. ' +
+  'Use only the facts provided. Do not invent facts. Do not change the recommendation. 3 sentences maximum. ' +
+  'All data is synthetic test data.';
+
 export interface LLMProvider {
-  readonly name: 'mock-llm' | 'claude';
+  readonly name: LLMProviderName;
   writeNarrative(req: NarrativeRequest): Promise<string>;
 }
 
@@ -43,10 +51,7 @@ export class ClaudeProvider implements LLMProvider {
         output_config: { effort: 'low' },
         betas: ['server-side-fallback-2026-07-01'],
         fallbacks: 'default',
-        system:
-          'You write short, factual explanations of bank onboarding review outcomes for a compliance reviewer. ' +
-          'Use only the facts provided. Do not invent facts. Do not change the recommendation. 3 sentences maximum. ' +
-          'All data is synthetic test data.',
+        system: SYSTEM_PROMPT,
         messages: [
           {
             role: 'user',
@@ -70,9 +75,45 @@ export class ClaudeProvider implements LLMProvider {
   }
 }
 
+export class GroqProvider implements LLMProvider {
+  readonly name = 'groq' as const;
+  private readonly client = new Groq({ apiKey: process.env.GROQ_API_KEY });
+  readonly model = process.env.GROQ_MODEL ?? 'llama-3.3-70b-versatile';
+
+  async writeNarrative(req: NarrativeRequest): Promise<string> {
+    const completion = await this.client.chat.completions.create(
+      {
+        model: this.model,
+        temperature: 0.2,
+        max_completion_tokens: 300,
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          {
+            role: 'user',
+            content: JSON.stringify({
+              customer: req.customerName,
+              recommendation: req.recommendation,
+              rationale: req.rationale,
+            }),
+          },
+        ],
+      },
+      { timeout: 20_000, maxRetries: 1 },
+    );
+    const text = completion.choices[0]?.message?.content?.trim();
+    if (!text) throw new Error('Groq returned an empty narrative');
+    return text;
+  }
+}
+
+/**
+ * Provider selection: LLM_PROVIDER=mock|groq|claude forces one; otherwise the
+ * first available key wins (GROQ_API_KEY, then ANTHROPIC_API_KEY), else mock.
+ */
 export function createLLMProvider(): LLMProvider {
-  const useClaude =
-    process.env.LLM_PROVIDER === 'claude' ||
-    (process.env.LLM_PROVIDER !== 'mock' && !!process.env.ANTHROPIC_API_KEY);
-  return useClaude ? new ClaudeProvider() : new MockLLMProvider();
+  const forced = process.env.LLM_PROVIDER;
+  if (forced === 'mock') return new MockLLMProvider();
+  if (forced === 'groq' || (!forced && process.env.GROQ_API_KEY)) return new GroqProvider();
+  if (forced === 'claude' || (!forced && process.env.ANTHROPIC_API_KEY)) return new ClaudeProvider();
+  return new MockLLMProvider();
 }

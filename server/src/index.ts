@@ -1,3 +1,4 @@
+import './env.js'; // must stay first
 import cors from 'cors';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { seedIfEmpty } from './db/seed.js';

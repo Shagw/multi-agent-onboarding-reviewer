@@ -87,7 +87,7 @@ export const recommendationOutputSchema: z.ZodType<RecommendationOutput> = z.obj
   recommendation: z.enum(['APPROVE', 'REJECT', 'REFER']),
   rationale: z.array(z.string()).min(1),
   narrative: z.string(),
-  narrativeSource: z.enum(['mock-llm', 'claude']),
+  narrativeSource: z.enum(['mock-llm', 'claude', 'groq']),
   incompleteInputs: z.array(z.enum(['DOCUMENT_COMPLETENESS', 'IDENTITY_CONSISTENCY', 'RISK_INDICATOR'])),
 });
 

@@ -156,7 +156,7 @@ export interface RecommendationOutput extends AgentOutputBase {
   recommendation: Recommendation;
   rationale: string[];
   narrative: string;
-  narrativeSource: 'mock-llm' | 'claude';
+  narrativeSource: 'mock-llm' | 'claude' | 'groq';
   incompleteInputs: SpecialistAgentName[];
 }
 
