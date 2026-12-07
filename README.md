@@ -1,77 +1,150 @@
 # Multi-Agent Onboarding Case Reviewer
 
-A full-stack TypeScript app in which specialised AI agents work together to review a **synthetic** banking onboarding case and produce a consolidated recommendation (Approve / Reject / Refer for manual review).
+Specialised AI agents, coordinated by a supervisor, review a **synthetic** banking onboarding case and produce one explained recommendation – **Approve**, **Reject** or **Refer for manual review** – under two autonomy modes.
 
-- **Frontend:** React + TypeScript (Vite)
-- **Backend:** Node.js + TypeScript (Express)
-- **Database:** SQLite with raw, parameterised SQL
-- **Orchestration:** custom TypeScript supervisor
-
-> All data in this project is synthetic. No real customer or banking information is used.
-
-## Running
+**Stack:** React + TypeScript (Vite) · Node.js + Express + TypeScript · SQLite with raw parameterised SQL · custom TypeScript orchestrator · Groq LLM (or Claude / deterministic mock).
 
 ```bash
-npm install          # from the repo root (npm workspaces: server + client)
-npm run dev          # API on :4000 and UI on http://localhost:5173
+npm install
+cp server/.env.example server/.env   # optional: add GROQ_API_KEY; without it a mock LLM is used
+npm run dev                          # API http://localhost:4000 · UI http://localhost:5173
+npm test                             # automated tests
 ```
 
-### Frontend (React + Vite)
+Postman collection: `postman/onboarding-reviewer.postman_collection.json`. Full design notes: [`docs/DESIGN.md`](docs/DESIGN.md).
 
-`npm run dev -w client` → http://localhost:5173 (proxies `/api` to the server on :4000).
+> All data is synthetic. No real customer or banking information is used.
 
-- **Case list**: seeded and user-created synthetic cases; filter by created date (today / 7 / 30 days / custom range) and by outcome (Approved or Rejected × Auto or Human, awaiting human, not reviewed).
-- **Case view**: customer profile, identity, address, employment/company, supporting documents, risk indicators.
-- **Create / upload**: edit a synthetic JSON template or upload a `.json` file; server-side contract errors are shown per field.
-- **Run review**: choose autonomy mode (*Human approval required* or *Human review on exception*).
-- **Run view**: AI recommendation + confidence, LLM-written narrative, basis (rationale), routing reasons, termination reason;
-  4-stage workflow diagram; per-agent findings; execution trace (every attempt with status, duration, error, input/output JSON); audit log.
-- **Human decision**: approve / reject with reviewer name and comment – the only way a referred case changes outcome; overrides of the AI are flagged.
+---
 
-## Running the backend only
+## Architecture
 
-```bash
-npm install                 # from the repo root (npm workspaces)
-npm run dev -w server       # API on http://localhost:4000, seeds synthetic cases on first start
+```mermaid
+flowchart LR
+  UI[React client] -- typed REST --> API[Express API + Zod validation]
+  API --> SUP[Supervisor]
+  SUP --> A1[Risk Indicator] & A2[Document Completeness] & A3[Identity Consistency] & A4[Recommendation]
+  A4 -. narrative only .-> LLM[(Groq / Claude / Mock)]
+  SUP --> POL[Autonomy policy]
+  POL -- clean approval --> EXE[Action executor]
+  API -- human decision --> EXE
+  SUP & EXE --> REPO[Repository – raw SQL] --> DB[(SQLite)]
 ```
 
-- LLM: uses a deterministic **mock LLM** by default. Set `ANTHROPIC_API_KEY` (or `LLM_PROVIDER=claude`) to have Claude write the recommendation narrative. The LLM only *explains*; the decision comes from typed, deterministic policy.
-- Reset data: stop the server and delete `server/onboarding.db*`.
+- **`shared/contracts.ts`** – one set of TypeScript types used by agents, API and UI.
+- **Agents** analyse; **supervisor** coordinates; **autonomy policy** routes; **action executor** is the *only* code that can approve or reject a case; **repository** is the *only* module containing SQL.
 
-## API (import `postman/onboarding-reviewer.postman_collection.json`)
+## Agent responsibilities
 
-| Method | Path | Purpose |
+Each agent implements `Agent<I, O>` with a declared goal, role, typed input slice, typed output and a Zod schema the supervisor validates before hand-off. Agents never call each other.
+
+| Agent | Goal | Input | Output |
+|---|---|---|---|
+| **Risk Indicator** (gate) | Screen financial-crime risk; decide hard-stop | Screening flags, income, source of funds, expected volume | Risk score 0–100, level, `hardStop`, findings |
+| **Document Completeness** | Required documents present, current, unexpired | Customer type, employment status, ID expiry, documents | Missing / stale documents, ID expired, findings |
+| **Identity Consistency** | Name, DOB and address agree across sources | Declared identity, ID document, address, documents | Field mismatches, `consistent`, graded findings |
+| **Recommendation** | Consolidate into one explainable recommendation | Typed outcome envelope from each specialist | APPROVE/REJECT/REFER, confidence, rationale, narrative |
+
+The decision is made by deterministic, typed rules. **The LLM only writes the reviewer-facing narrative**; if it fails, a template is used and a `NARRATIVE_FALLBACK` finding is recorded.
+
+## Workflow and orchestration approach
+
+1. **Stage 1 – Risk gate.** A sanctions match is a hard-stop: stage 2 is skipped (early termination).
+2. **Stage 2 – Document and Identity agents run in parallel.**
+3. **Stage 3 – Recommendation** consumes `AgentOutcome<T>` envelopes (`SUCCESS | FAILED | SKIPPED`), so missing inputs are explicit.
+4. **Stage 4 – Autonomy policy** auto-executes or routes to `AWAITING_HUMAN`.
+
+- **State machine:** `PENDING → RUNNING → AWAITING_HUMAN → COMPLETED` (or `FAILED`); illegal transitions throw.
+- **Failure handling:** per attempt timeout (2 s specialists, 30 s LLM agent), 3 attempts with exponential backoff, runtime output validation, a global budget of 12 attempts per run. An agent that still fails yields a `FAILED` outcome → REFER → human. The workflow never crashes on agent failure.
+- **Termination:** all stages done · hard-stop · retries exhausted · budget exhausted · supervisor error · human decision. The reason is stored on each run.
+- **Autonomy modes:** `HUMAN_APPROVAL` (a human decides every case) and `EXCEPTION_ONLY` (only clean APPROVE with confidence ≥ 0.85 and complete analysis executes automatically; REFER, REJECT, failures and low confidence go to a human).
+- **Auditability:** every agent attempt is stored in `agent_steps`; every state change, retry, routing decision and executed decision is stored in `audit_log`. Both are append-only, enforced by SQLite triggers. The UI shows the trace, findings, rationale, routing reasons and who executed the outcome (`APPROVED · Auto` / `· Human`).
+
+## Assumptions
+
+- Screening results (PEP, sanctions, adverse media) arrive as flags on the case; no external screening service is called.
+- Uploaded "documents" are metadata (type, dates, name, address), not files to OCR.
+- Policy rules are illustrative (e.g. proof of address ≤ 90 days old, minimum age 18), not a real bank's policy.
+- A rejection is an adverse action and must always be signed off by a human.
+- One reviewer at a time; the reviewer identifies themselves by name (no login).
+- A review completes in well under a second (Groq ≈ 0.5 s), so it runs synchronously within the API request.
+
+## Completed functionality
+
+- Create (JSON editor), upload (`.json`) or select synthetic cases; 8 seeded scenarios covering clean, missing documents, identity mismatch, sanctions, PEP/business, and flaky, broken and slow agents.
+- Four specialised agents with typed contracts and runtime validation; supervisor with staged, parallel, controlled hand-offs.
+- Final recommendation with rationale and an LLM narrative (Groq, Claude or mock).
+- Both autonomy modes; human approve/reject with comment; AI overrides flagged.
+- Execution trace, per-agent findings, workflow diagram and audit log in the UI.
+- Sidebar filters by created date (presets and custom range) and by outcome × Auto/Human.
+- REST API with validation (400) and state guards (409); Postman collection.
+- 12 automated tests.
+
+## Known limitations
+
+- No authentication or roles; the reviewer name is free text.
+- Reviews run synchronously in the request; concurrency guard is in-process only.
+- SQLite, single node; no migrations framework.
+- Agent rules are simple heuristics; no real document verification, OCR or screening.
+- Policy thresholds are static and not versioned per run yet.
+- No frontend tests; backend tests cover policy and workflow.
+
+## Security considerations
+
+- **Synthetic data only.** The LLM receives only the customer name, the decided outcome and the rationale bullets (which can quote a mismatched name); it never receives the full case, document numbers, contact details or addresses.
+- **Secrets** are kept in git-ignored `server/.env`; `.env.example` contains no values.
+- **SQL injection:** every query uses bound parameters; SQL lives only in the repository.
+- **Input validation:** every request body and query parameter is validated with Zod; agent outputs are validated before use.
+- **Prompt-injection containment:** LLM output never influences the decision or any action; it is display text only.
+- **Integrity:** the audit log and agent trace are append-only at the database level; decisions are transactional and one per run.
+- **CORS** is restricted to the client origin; JSON body size is limited to 1 MB.
+- **Missing for production:** authentication, authorisation (maker-checker), rate limiting, TLS, encryption at rest, PII redaction in logs.
+
+## How the solution would be productionised
+
+- **Identity and access:** SSO (OIDC), role-based access (analyst, approver, admin), maker-checker for overrides; the authenticated user becomes the decision actor.
+- **Data:** PostgreSQL with migrations; the repository already isolates SQL, so only the placeholder syntax changes. Encryption at rest, retention policies, PII tokenisation.
+- **Execution:** move runs to a durable job queue with idempotency keys; the UI polls `GET /api/runs/:id` (the state machine already supports asynchronous runs). Horizontal scaling and a distributed lock per case.
+- **Integrations:** real screening, document-verification and company-registry services behind the same typed agent contracts.
+- **Observability:** structured logs, OpenTelemetry traces per run and agent, metrics (auto-execution rate, override rate, retries, latency, LLM fallbacks) and alerting.
+- **Delivery:** CI running typecheck, tests and dependency scans; containerised deploys; environment-specific config and secrets in a vault.
+- **Governance:** version the policy and agent rules and store the version on each run; model-risk documentation for the LLM.
+
+## How autonomy could be increased safely over time
+
+| Level | Behaviour | Status |
 |---|---|---|
-| GET | `/api/meta` | Agent definitions (goal/role/input/output), LLM provider, autonomy policy |
-| GET | `/api/cases?from=&to=` | List cases with outcome + `decisionChannel` (AUTO/HUMAN); optional created-at range (`from` inclusive, `to` exclusive, ISO date/datetime) |
-| GET | `/api/cases/:id` | Case data + run history |
-| POST | `/api/cases` | Create a synthetic case (validated against the contract) |
-| POST | `/api/cases/:id/runs` | Run the multi-agent review `{ "autonomyMode": "HUMAN_APPROVAL" \| "EXCEPTION_ONLY" }` |
-| GET | `/api/runs/:id` | Run state, recommendation, execution trace, agent outputs, audit log, decision |
-| POST | `/api/runs/:id/decision` | Human decision `{ "decision": "APPROVE" \| "REJECT", "reviewer": "...", "comment": "..." }` |
+| L0 Assist | Humans decide everything | ✅ `HUMAN_APPROVAL` |
+| L1 Clean approvals | Auto-approve clean, high-confidence cases | ✅ `EXCEPTION_ONLY` |
+| L2 Risk-tiered | Thresholds per product / risk tier | Next |
+| L3 Supervised auto-decline | Auto-reject only unambiguous, rule-backed cases, with sampled QA and an appeal path | Future |
+| L4 Oversight | Humans manage policy and exceptions, not individual cases | Long-term |
 
-## Seeded scenarios
+Gates before each step: **shadow mode** (record what the policy *would* do next to human decisions); promote only on measured agreement with zero critical misses; **calibrated confidence**; monitoring of override and auto-execution rates (overrides are already recorded); **policy versioning** on each run; **sampled human QA**; and a **kill switch** that returns everything to `HUMAN_APPROVAL`. Adverse actions are automated last. Widening autonomy only changes `autonomyPolicy.ts` configuration; agents and the workflow stay the same.
 
-| Case | Demonstrates | Expected (EXCEPTION_ONLY) |
-|---|---|---|
-| CASE-001-CLEAN | Happy path | Auto-approved by autonomy policy |
-| CASE-002-MISSING-DOCS | Missing income proof, stale address proof, expired ID | REFER → human |
-| CASE-003-ID-MISMATCH | Name + DOB mismatch | REFER → human |
-| CASE-004-SANCTIONS | Hard-stop, early termination (stage 2 skipped) | REJECT recommended → human sign-off |
-| CASE-005-PEP-BUSINESS | PEP, high-risk country, volume vs income | REFER → human |
-| CASE-006-FLAKY-AGENT | Agent throws once, retry succeeds | Auto-approved |
-| CASE-007-BROKEN-AGENT | Agent returns invalid output 3×, retries exhausted | REFER (incomplete analysis) → human |
-| CASE-008-SLOW-AGENT | Agent times out once, retry succeeds | Auto-approved |
+## Automated tests
 
-## Workflow
+`npm test` uses Node's test runner via `tsx`. The tests use real agents, the real supervisor and real SQL against in-memory SQLite, with a mock LLM.
+
+| Suite | Verifies |
+|---|---|
+| `server/test/autonomyPolicy.test.ts` | HUMAN_APPROVAL always routes to a human; clean approvals auto-execute; **REJECT is never auto-executed**; REFER, low confidence, incomplete analysis and recommendation-agent failure go to a human |
+| `server/test/workflow.test.ts` | Auto-approve end to end with stage order; sanctions early termination; retry after crash; retry after timeout; invalid output ×3 → REFER to a human; human decides exactly once (409 on repeat); audit tables reject UPDATE/DELETE |
+
+The tests were confirmed to catch real regressions: allowing auto-reject in the policy makes 2 tests fail.
+
+## Commit history
+
+Small, descriptive commits on `main`, one per feature:
 
 ```
-Stage 1  RISK_INDICATOR (gatekeeper) ── sanctions hard-stop? ──► skip stage 2 (early termination)
-Stage 2  DOCUMENT_COMPLETENESS  ∥  IDENTITY_CONSISTENCY
-Stage 3  RECOMMENDATION  (consumes typed AgentOutcome envelopes: SUCCESS | FAILED | SKIPPED)
-Stage 4  Autonomy policy ──► AUTO_EXECUTE (action executor)  or  AWAITING_HUMAN
+Add automated tests, brief README and detailed design doc
+Add created-date filter (presets + custom range) and widen sidebar
+Show whether approvals/rejections were auto-executed or decided by a human
+Add React frontend: case list, case creation/upload, review runs, trace, findings, audit and human decisions
+Default Groq model to openai/gpt-oss-120b with low reasoning effort
+Add Groq LLM provider with env-file config and graceful fallback
+Add Postman collection and backend run/API docs
+Add server: typed agent contracts, supervisor, autonomy policy and raw-SQL persistence
+Initial commit: project README and gitignore
 ```
-
-Run states: `PENDING → RUNNING → AWAITING_HUMAN → COMPLETED` (or `FAILED`), enforced by a transition table.
-Each agent attempt has a timeout, up to 3 attempts with exponential backoff, and runtime output validation (Zod) before hand-off; there is also a global attempt budget per run.
-Every attempt is written to the append-only `agent_steps` table, and every state change, retry, routing decision and action to the append-only `audit_log` (both enforced by SQLite triggers).
