@@ -11,7 +11,7 @@ npm run dev                          # API http://localhost:4000 · UI http://lo
 npm test                             # automated tests
 ```
 
-Postman collection: `postman/onboarding-reviewer.postman_collection.json`. Full design notes: [`docs/DESIGN.md`](docs/DESIGN.md).
+**Full setup guide (prerequisites, configuration, Postman, tests, troubleshooting): [`SETUP.md`](SETUP.md).** Postman collection: `postman/onboarding-reviewer.postman_collection.json`. Full design notes: [`docs/DESIGN.md`](docs/DESIGN.md).
 
 > All data is synthetic. No real customer or banking information is used.
 
@@ -138,6 +138,7 @@ The tests were confirmed to catch real regressions: allowing auto-reject in the 
 Small, descriptive commits on `main`, one per feature:
 
 ```
+Add setup instructions (SETUP.md)
 Add automated tests, brief README and detailed design doc
 Add created-date filter (presets + custom range) and widen sidebar
 Show whether approvals/rejections were auto-executed or decided by a human
