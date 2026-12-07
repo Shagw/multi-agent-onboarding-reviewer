@@ -3,7 +3,7 @@ import type { AutonomyMode, CaseDetailResponse, MetaResponse, RunDetail } from '
 import { api, ApiError } from '../api';
 import { CaseDetails } from './CaseDetails';
 import { RunView } from './RunView';
-import { Badge, Card, caseStatusTone, fmtTime, label, recTone, runStateTone } from './ui';
+import { Badge, Card, OutcomeBadge, fmtTime, label, recTone, runStateTone } from './ui';
 
 const MODES: { value: AutonomyMode; title: string; text: string }[] = [
   { value: 'HUMAN_APPROVAL', title: 'Human approval required', text: 'Agents recommend; a human approves or rejects every case.' },
@@ -72,7 +72,15 @@ export function CaseView({ caseId, meta, onChanged }: Props) {
           <h2>{c.customer.fullName}</h2>
           <code>{c.id}</code>
         </div>
-        <Badge tone={caseStatusTone[detail.status]}>{label(detail.status)}</Badge>
+        <div className="case-outcome">
+          <OutcomeBadge status={detail.status} channel={detail.decisionChannel} />
+          {detail.decidedBy && (
+            <span className="small muted">
+              {detail.decisionChannel === 'AUTO' ? 'Executed automatically by ' : 'Decided by '}
+              <strong>{detail.decidedBy.replace(/^(human|system):/, '')}</strong>
+            </span>
+          )}
+        </div>
       </div>
 
       <CaseDetails c={c} />
@@ -111,7 +119,12 @@ export function CaseView({ caseId, meta, onChanged }: Props) {
                   <span className="small">{fmtTime(r.startedAt)}</span>
                   <Badge tone="muted">{label(r.autonomyMode)}</Badge>
                   <Badge tone={runStateTone[r.state]}>{label(r.state)}</Badge>
-                  {r.recommendation && <Badge tone={recTone[r.recommendation]}>{r.recommendation}</Badge>}
+                  {r.recommendation && <Badge tone={recTone[r.recommendation]}>AI: {r.recommendation}</Badge>}
+                  {r.decisionChannel && (
+                    <Badge tone={r.decisionChannel === 'AUTO' ? 'info' : 'neutral'}>
+                      {r.decisionChannel === 'AUTO' ? '⚙ Auto-executed' : `👤 ${r.decidedBy?.replace(/^human:/, '')}`}
+                    </Badge>
+                  )}
                 </button>
               </li>
             ))}

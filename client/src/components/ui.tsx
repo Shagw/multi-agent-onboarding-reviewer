@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import type { CaseStatus, Recommendation, RunState, Severity, StepStatus } from '../../../shared/contracts';
+import type { CaseStatus, DecisionChannel, Recommendation, RunState, Severity, StepStatus } from '../../../shared/contracts';
 
 type Tone = 'neutral' | 'good' | 'warn' | 'bad' | 'info' | 'muted';
 
@@ -108,3 +108,25 @@ export function ConfidenceBar({ value }: { value: number | null }) {
 
 export const fmtTime = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'medium' });
+
+export const channelText: Record<DecisionChannel, string> = { AUTO: 'Auto', HUMAN: 'Human' };
+
+/** Case outcome with who executed it, e.g. "APPROVED · Auto" or "REJECTED · Human". */
+export function OutcomeBadge({ status, channel }: { status: CaseStatus; channel: DecisionChannel | null }) {
+  if ((status === 'APPROVED' || status === 'REJECTED') && channel) {
+    return (
+      <Badge tone={caseStatusTone[status]}>
+        {status} · {channel === 'AUTO' ? '⚙ Auto' : '👤 Human'}
+      </Badge>
+    );
+  }
+  return <Badge tone={caseStatusTone[status]}>{label(status)}</Badge>;
+}
+
+export function ChannelBadge({ channel }: { channel: DecisionChannel }) {
+  return (
+    <Badge tone={channel === 'AUTO' ? 'info' : 'neutral'}>
+      {channel === 'AUTO' ? '⚙ Auto-executed by autonomy policy' : '👤 Decided by human'}
+    </Badge>
+  );
+}

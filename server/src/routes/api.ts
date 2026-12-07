@@ -30,7 +30,14 @@ export function createApiRouter(supervisor: Supervisor): Router {
   r.get('/cases/:id', (req: Request<{ id: string }>, res) => {
     const c = repo.getCase(req.params.id);
     if (!c) return res.status(404).json({ error: 'Case not found' });
-    const body: CaseDetailResponse = { ...c, runs: repo.listRunsForCase(req.params.id) };
+    const runs = repo.listRunsForCase(req.params.id);
+    const decided = runs.find((r) => r.decidedBy !== null);
+    const body: CaseDetailResponse = {
+      ...c,
+      decidedBy: decided?.decidedBy ?? null,
+      decisionChannel: decided?.decisionChannel ?? null,
+      runs,
+    };
     res.json(body);
   });
 

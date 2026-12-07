@@ -12,6 +12,7 @@ import { api, ApiError } from '../api';
 import {
   Badge,
   Card,
+  ChannelBadge,
   ConfidenceBar,
   JsonToggle,
   fmtTime,
@@ -55,7 +56,7 @@ function StatusChip({ status }: { status: AgentStatus }) {
 
 function Pipeline({ detail }: { detail: RunDetail }) {
   const s = (a: AgentName) => agentStatus(detail.steps, a);
-  const routing = detail.decision?.decidedBy.startsWith('system:')
+  const routing = detail.decision?.decisionChannel === 'AUTO'
     ? 'Auto-executed'
     : detail.run.state === 'AWAITING_HUMAN'
       ? 'Routed to human'
@@ -235,7 +236,7 @@ export function RunView({
       {run.state === 'AWAITING_HUMAN' && !decision && <DecisionPanel detail={detail} onDecided={onDecided} />}
 
       {decision && (
-        <Card title="Executed action">
+        <Card title="Executed action" actions={<ChannelBadge channel={decision.decisionChannel} />}>
           <p>
             <Badge tone={decision.decision === 'APPROVE' ? 'good' : 'bad'}>{decision.decision}</Badge> by{' '}
             <strong>{decision.decidedBy}</strong> at {fmtTime(decision.createdAt)}

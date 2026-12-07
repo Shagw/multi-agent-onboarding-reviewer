@@ -11,6 +11,7 @@ import type {
   CaseStatus,
   CaseSummary,
   Decision,
+  DecisionChannel,
   DecisionRecord,
   OnboardingCase,
   Recommendation,
@@ -41,6 +42,7 @@ interface RunRow {
   termination_reason: string | null;
   started_at: string;
   finished_at: string | null;
+  decided_by: string | null;
 }
 
 interface StepRow {
@@ -75,6 +77,12 @@ interface AuditRow {
   created_at: string;
 }
 
+/** Single source of truth for classifying who executed a decision. */
+export const channelOf = (decidedBy: string): DecisionChannel =>
+  decidedBy.startsWith('system:') ? 'AUTO' : 'HUMAN';
+const channelOrNull = (decidedBy: string | null): DecisionChannel | null =>
+  decidedBy == null ? null : channelOf(decidedBy);
+
 const parse = (json: string | null): unknown => (json == null ? null : JSON.parse(json));
 
 const toRun = (r: RunRow): WorkflowRun => ({
@@ -86,6 +94,8 @@ const toRun = (r: RunRow): WorkflowRun => ({
   confidence: r.confidence,
   routingReasons: JSON.parse(r.routing_reasons) as string[],
   terminationReason: r.termination_reason,
+  decidedBy: r.decided_by,
+  decisionChannel: channelOrNull(r.decided_by),
   startedAt: r.started_at,
   finishedAt: r.finished_at,
 });
@@ -101,15 +111,22 @@ export function insertCase(c: OnboardingCase): void {
 export function listCases(): CaseSummary[] {
   const rows = db
     .prepare(
-      `SELECT id, customer_name, customer_type, status, created_at
-         FROM cases ORDER BY strftime('%Y-%m-%d %H:%M:%S', created_at) DESC, id`,
+      `SELECT c.id, c.customer_name, c.customer_type, c.status, c.created_at,
+              (SELECT d.decided_by
+                 FROM decisions d JOIN workflow_runs r ON r.id = d.run_id
+                WHERE r.case_id = c.id
+                ORDER BY d.created_at DESC LIMIT 1) AS decided_by
+         FROM cases c
+        ORDER BY strftime('%Y-%m-%d %H:%M:%S', c.created_at) DESC, c.id`,
     )
-    .all() as Omit<CaseRow, 'payload'>[];
+    .all() as (Omit<CaseRow, 'payload'> & { decided_by: string | null })[];
   return rows.map((r) => ({
     id: r.id,
     customerName: r.customer_name,
     customerType: r.customer_type,
     status: r.status,
+    decidedBy: r.decided_by,
+    decisionChannel: channelOrNull(r.decided_by),
     createdAt: r.created_at,
   }));
 }
@@ -178,13 +195,24 @@ export function completeRun(id: string): void {
 }
 
 export function getRun(id: string): WorkflowRun | undefined {
-  const row = db.prepare(`SELECT * FROM workflow_runs WHERE id = ?`).get(id) as RunRow | undefined;
+  const row = db
+    .prepare(
+      `SELECT r.*, d.decided_by
+         FROM workflow_runs r LEFT JOIN decisions d ON d.run_id = r.id
+        WHERE r.id = ?`,
+    )
+    .get(id) as RunRow | undefined;
   return row ? toRun(row) : undefined;
 }
 
 export function listRunsForCase(caseId: string): WorkflowRun[] {
   const rows = db
-    .prepare(`SELECT * FROM workflow_runs WHERE case_id = ? ORDER BY started_at DESC`)
+    .prepare(
+      `SELECT r.*, d.decided_by
+         FROM workflow_runs r LEFT JOIN decisions d ON d.run_id = r.id
+        WHERE r.case_id = ?
+        ORDER BY r.started_at DESC`,
+    )
     .all(caseId) as RunRow[];
   return rows.map(toRun);
 }
@@ -257,6 +285,7 @@ export function getDecision(runId: string): DecisionRecord | null {
         runId: r.run_id,
         decision: r.decision,
         decidedBy: r.decided_by,
+        decisionChannel: channelOf(r.decided_by),
         comment: r.comment,
         createdAt: r.created_at,
       }

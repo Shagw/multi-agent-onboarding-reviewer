@@ -88,11 +88,17 @@ export type NewOnboardingCase = Omit<OnboardingCase, 'id'>;
 
 export type CaseStatus = 'NEW' | 'IN_REVIEW' | 'AWAITING_HUMAN' | 'APPROVED' | 'REJECTED';
 
+/** Who executed the final decision: the autonomy policy (AUTO) or a human reviewer (HUMAN). */
+export type DecisionChannel = 'AUTO' | 'HUMAN';
+
 export interface CaseSummary {
   id: string;
   customerName: string;
   customerType: CustomerType;
   status: CaseStatus;
+  /** 'system:autonomy-policy' or 'human:<name>'; null until a decision is executed. */
+  decidedBy: string | null;
+  decisionChannel: DecisionChannel | null;
   createdAt: string;
 }
 
@@ -208,6 +214,7 @@ export interface DecisionRecord {
   runId: string;
   decision: Decision;
   decidedBy: string; // 'human:<name>' or 'system:autonomy-policy'
+  decisionChannel: DecisionChannel;
   comment: string | null;
   createdAt: string;
 }
@@ -222,6 +229,8 @@ export interface WorkflowRun {
   /** Why the autonomy policy routed (or did not route) this run to a human. */
   routingReasons: string[];
   terminationReason: string | null;
+  decidedBy: string | null;
+  decisionChannel: DecisionChannel | null;
   startedAt: string;
   finishedAt: string | null;
 }
@@ -270,5 +279,7 @@ export interface MetaResponse {
 export interface CaseDetailResponse {
   data: OnboardingCase;
   status: CaseStatus;
+  decidedBy: string | null;
+  decisionChannel: DecisionChannel | null;
   runs: WorkflowRun[];
 }
