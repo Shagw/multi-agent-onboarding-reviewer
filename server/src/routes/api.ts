@@ -5,7 +5,7 @@ import * as repo from '../db/repo.js';
 import { ActionError, executeDecision } from '../orchestrator/actionExecutor.js';
 import { DEFAULT_POLICY } from '../orchestrator/autonomyPolicy.js';
 import { DEFAULT_CONFIG, Supervisor } from '../orchestrator/supervisor.js';
-import { decisionSchema, newCaseSchema, startRunSchema } from '../validation.js';
+import { caseListQuerySchema, decisionSchema, newCaseSchema, startRunSchema } from '../validation.js';
 
 export function createApiRouter(supervisor: Supervisor): Router {
   const r = Router();
@@ -25,7 +25,14 @@ export function createApiRouter(supervisor: Supervisor): Router {
     res.json(meta);
   });
 
-  r.get('/cases', (_req, res) => res.json(repo.listCases()));
+  /** GET /api/cases?from=<ISO>&to=<ISO> – optional created_at range (from inclusive, to exclusive). */
+  r.get('/cases', (req, res) => {
+    const q = caseListQuerySchema.safeParse(req.query);
+    if (!q.success) {
+      return res.status(400).json({ error: 'Invalid date filter', issues: q.error.issues.map((i) => `${i.path.join('.') || 'query'}: ${i.message}`) });
+    }
+    res.json(repo.listCases(q.data));
+  });
 
   r.get('/cases/:id', (req: Request<{ id: string }>, res) => {
     const c = repo.getCase(req.params.id);

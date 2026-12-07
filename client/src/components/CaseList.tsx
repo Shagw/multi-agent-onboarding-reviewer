@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { CaseSummary } from '../../../shared/contracts';
-import { OutcomeBadge } from './ui';
+import { DateFilter, type DateFilterValue } from './DateFilter';
+import { OutcomeBadge, fmtTime } from './ui';
 
 interface Props {
   cases: CaseSummary[];
@@ -8,6 +9,9 @@ interface Props {
   onSelect: (id: string) => void;
   onNew: () => void;
   creating: boolean;
+  dateFilter: DateFilterValue;
+  onDateFilterChange: (v: DateFilterValue) => void;
+  loading: boolean;
 }
 
 type FilterKey = 'ALL' | 'AUTO_APPROVED' | 'HUMAN_APPROVED' | 'AUTO_REJECTED' | 'HUMAN_REJECTED' | 'AWAITING_HUMAN' | 'OPEN';
@@ -22,7 +26,7 @@ const FILTERS: { key: FilterKey; text: string; match: (c: CaseSummary) => boolea
   { key: 'OPEN', text: 'Not reviewed', match: (c) => c.status === 'NEW' || c.status === 'IN_REVIEW' },
 ];
 
-export function CaseList({ cases, selectedId, onSelect, onNew, creating }: Props) {
+export function CaseList({ cases, selectedId, onSelect, onNew, creating, dateFilter, onDateFilterChange, loading }: Props) {
   const [filter, setFilter] = useState<FilterKey>('ALL');
   const active = FILTERS.find((f) => f.key === filter) ?? FILTERS[0]!;
   const visible = cases.filter(active.match);
@@ -35,6 +39,8 @@ export function CaseList({ cases, selectedId, onSelect, onNew, creating }: Props
           + New case
         </button>
       </div>
+      <DateFilter value={dateFilter} onChange={onDateFilterChange} />
+      <div className="filter-label">Outcome</div>
       <div className="filters" role="group" aria-label="Filter by outcome">
         {FILTERS.map((f) => {
           const n = cases.filter(f.match).length;
@@ -51,6 +57,9 @@ export function CaseList({ cases, selectedId, onSelect, onNew, creating }: Props
           );
         })}
       </div>
+      <div className="list-count small muted">
+        Showing {visible.length} of {cases.length} case{cases.length === 1 ? '' : 's'}
+      </div>
       <ul>
         {visible.map((c) => (
           <li key={c.id}>
@@ -63,10 +72,11 @@ export function CaseList({ cases, selectedId, onSelect, onNew, creating }: Props
                 <code>{c.id}</code>
                 <OutcomeBadge status={c.status} channel={c.decisionChannel} />
               </span>
+              <span className="case-item-date">Created {fmtTime(c.createdAt)}</span>
             </button>
           </li>
         ))}
-        {visible.length === 0 && <li className="muted pad">No cases match this filter.</li>}
+        {visible.length === 0 && <li className="muted pad">{loading ? 'Loading…' : 'No cases match these filters.'}</li>}
       </ul>
     </nav>
   );

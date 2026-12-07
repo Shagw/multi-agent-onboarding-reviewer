@@ -5,10 +5,22 @@
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "baseUrl", "value": "http://localhost:4000" },
-    { "key": "caseId", "value": "CASE-001-CLEAN" },
-    { "key": "runId", "value": "" },
-    { "key": "newCaseId", "value": "" }
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4000"
+    },
+    {
+      "key": "caseId",
+      "value": "CASE-001-CLEAN"
+    },
+    {
+      "key": "runId",
+      "value": ""
+    },
+    {
+      "key": "newCaseId",
+      "value": ""
+    }
   ],
   "item": [
     {
@@ -16,11 +28,17 @@
       "item": [
         {
           "name": "Health check",
-          "request": { "method": "GET", "url": "{{baseUrl}}/health" }
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
         },
         {
           "name": "Agent definitions, LLM provider, autonomy policy",
-          "request": { "method": "GET", "url": "{{baseUrl}}/api/meta" }
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/meta"
+          }
         }
       ]
     },
@@ -29,11 +47,71 @@
       "item": [
         {
           "name": "List cases",
-          "request": { "method": "GET", "url": "{{baseUrl}}/api/cases" }
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/cases"
+          }
+        },
+        {
+          "name": "List cases – created in a date range",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/cases?from=2026-12-01&to=2026-12-31",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cases"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-12-01",
+                  "description": "Inclusive. ISO date or datetime (UTC)."
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31",
+                  "description": "Exclusive. ISO date or datetime (UTC)."
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List cases – invalid date range (expect 400)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/cases?from=2026-12-31&to=2026-12-01",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cases"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-12-31"
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-01"
+                }
+              ]
+            }
+          }
         },
         {
           "name": "Get case (with run history)",
-          "request": { "method": "GET", "url": "{{baseUrl}}/api/cases/{{caseId}}" }
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/cases/{{caseId}}"
+          }
         },
         {
           "name": "Create synthetic case",
@@ -52,7 +130,12 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/cases",
             "body": {
               "mode": "raw",
@@ -64,9 +147,17 @@
           "name": "Create case – invalid payload (expect 400)",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/cases",
-            "body": { "mode": "raw", "raw": "{\n  \"customer\": { \"fullName\": \"\" }\n}" }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer\": { \"fullName\": \"\" }\n}"
+            }
           }
         }
       ]
@@ -76,66 +167,170 @@
       "item": [
         {
           "name": "Run review – EXCEPTION_ONLY (clean case auto-approves)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('201', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('runId', pm.response.json().run.id);"] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('runId', pm.response.json().run.id);"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/cases/CASE-001-CLEAN/runs",
-            "body": { "mode": "raw", "raw": "{ \"autonomyMode\": \"EXCEPTION_ONLY\" }" }
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"autonomyMode\": \"EXCEPTION_ONLY\" }"
+            }
           }
         },
         {
           "name": "Run review – HUMAN_APPROVAL (always waits for a human)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('201', () => pm.response.to.have.status(201));", "pm.test('awaits human', () => pm.expect(pm.response.json().run.state).to.eql('AWAITING_HUMAN'));", "pm.collectionVariables.set('runId', pm.response.json().run.id);"] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "pm.test('awaits human', () => pm.expect(pm.response.json().run.state).to.eql('AWAITING_HUMAN'));",
+                  "pm.collectionVariables.set('runId', pm.response.json().run.id);"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/cases/CASE-003-ID-MISMATCH/runs",
-            "body": { "mode": "raw", "raw": "{ \"autonomyMode\": \"HUMAN_APPROVAL\" }" }
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"autonomyMode\": \"HUMAN_APPROVAL\" }"
+            }
           }
         },
         {
           "name": "Run review – sanctions hard-stop (early termination)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.collectionVariables.set('runId', pm.response.json().run.id);"] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('runId', pm.response.json().run.id);"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/cases/CASE-004-SANCTIONS/runs",
-            "body": { "mode": "raw", "raw": "{ \"autonomyMode\": \"EXCEPTION_ONLY\" }" }
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"autonomyMode\": \"EXCEPTION_ONLY\" }"
+            }
           }
         },
         {
           "name": "Run review – flaky agent (retry then recover)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.collectionVariables.set('runId', pm.response.json().run.id);"] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('runId', pm.response.json().run.id);"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/cases/CASE-006-FLAKY-AGENT/runs",
-            "body": { "mode": "raw", "raw": "{ \"autonomyMode\": \"EXCEPTION_ONLY\" }" }
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"autonomyMode\": \"EXCEPTION_ONLY\" }"
+            }
           }
         },
         {
           "name": "Run review – broken agent (retries exhausted → REFER)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.collectionVariables.set('runId', pm.response.json().run.id);"] } }],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('runId', pm.response.json().run.id);"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/cases/CASE-007-BROKEN-AGENT/runs",
-            "body": { "mode": "raw", "raw": "{ \"autonomyMode\": \"EXCEPTION_ONLY\" }" }
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"autonomyMode\": \"EXCEPTION_ONLY\" }"
+            }
           }
         },
         {
           "name": "Run review – invalid autonomy mode (expect 400)",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/cases/CASE-002-MISSING-DOCS/runs",
-            "body": { "mode": "raw", "raw": "{ \"autonomyMode\": \"FULL_AUTO\" }" }
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"autonomyMode\": \"FULL_AUTO\" }"
+            }
           }
         },
         {
           "name": "Get run detail (trace, findings, audit, decision)",
-          "request": { "method": "GET", "url": "{{baseUrl}}/api/runs/{{runId}}" }
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/runs/{{runId}}"
+          }
         }
       ]
     },
@@ -146,18 +341,34 @@
           "name": "Record human decision on last run",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/runs/{{runId}}/decision",
-            "body": { "mode": "raw", "raw": "{\n  \"decision\": \"REJECT\",\n  \"reviewer\": \"Compliance Analyst\",\n  \"comment\": \"Confirmed findings after manual review.\"\n}" }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"REJECT\",\n  \"reviewer\": \"Compliance Analyst\",\n  \"comment\": \"Confirmed findings after manual review.\"\n}"
+            }
           }
         },
         {
           "name": "Record decision again (expect 409)",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/runs/{{runId}}/decision",
-            "body": { "mode": "raw", "raw": "{ \"decision\": \"APPROVE\", \"reviewer\": \"Someone Else\" }" }
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"decision\": \"APPROVE\", \"reviewer\": \"Someone Else\" }"
+            }
           }
         }
       ]

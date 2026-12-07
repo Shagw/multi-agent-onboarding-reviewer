@@ -20,7 +20,7 @@ npm run dev          # API on :4000 and UI on http://localhost:5173
 
 `npm run dev -w client` → http://localhost:5173 (proxies `/api` to the server on :4000).
 
-- **Case list**: seeded and user-created synthetic cases with live status.
+- **Case list**: seeded and user-created synthetic cases; filter by created date (today / 7 / 30 days / custom range) and by outcome (Approved or Rejected × Auto or Human, awaiting human, not reviewed).
 - **Case view**: customer profile, identity, address, employment/company, supporting documents, risk indicators.
 - **Create / upload**: edit a synthetic JSON template or upload a `.json` file; server-side contract errors are shown per field.
 - **Run review**: choose autonomy mode (*Human approval required* or *Human review on exception*).
@@ -43,7 +43,7 @@ npm run dev -w server       # API on http://localhost:4000, seeds synthetic case
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/meta` | Agent definitions (goal/role/input/output), LLM provider, autonomy policy |
-| GET | `/api/cases` | List cases |
+| GET | `/api/cases?from=&to=` | List cases with outcome + `decisionChannel` (AUTO/HUMAN); optional created-at range (`from` inclusive, `to` exclusive, ISO date/datetime) |
 | GET | `/api/cases/:id` | Case data + run history |
 | POST | `/api/cases` | Create a synthetic case (validated against the contract) |
 | POST | `/api/cases/:id/runs` | Run the multi-agent review `{ "autonomyMode": "HUMAN_APPROVAL" \| "EXCEPTION_ONLY" }` |

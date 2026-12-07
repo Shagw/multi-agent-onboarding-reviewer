@@ -35,7 +35,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 /** Typed API client – every call returns a shared contract type. */
 export const api = {
   meta: () => request<MetaResponse>('/meta'),
-  listCases: () => request<CaseSummary[]>('/cases'),
+  /** Optional created-at range: from inclusive, to exclusive (ISO timestamps). */
+  listCases: (range: { from?: string; to?: string } = {}) => {
+    const qs = new URLSearchParams();
+    if (range.from) qs.set('from', range.from);
+    if (range.to) qs.set('to', range.to);
+    const q = qs.toString();
+    return request<CaseSummary[]>(`/cases${q ? `?${q}` : ''}`);
+  },
   getCase: (id: string) => request<CaseDetailResponse>(`/cases/${encodeURIComponent(id)}`),
   createCase: (c: NewOnboardingCase) =>
     request<OnboardingCase>('/cases', { method: 'POST', body: JSON.stringify(c) }),

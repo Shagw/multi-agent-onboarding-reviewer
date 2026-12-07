@@ -108,7 +108,25 @@ export function insertCase(c: OnboardingCase): void {
   ).run(c.id, c.customer.fullName, c.customer.customerType, JSON.stringify(c));
 }
 
-export function listCases(): CaseSummary[] {
+export interface CaseListFilter {
+  /** Inclusive lower bound on created_at (ISO-8601 UTC timestamp). */
+  from?: string;
+  /** Exclusive upper bound on created_at (ISO-8601 UTC timestamp). */
+  to?: string;
+}
+
+export function listCases(filter: CaseListFilter = {}): CaseSummary[] {
+  // Conditions are fixed SQL fragments; values are always bound parameters.
+  const where: string[] = [];
+  const params: string[] = [];
+  if (filter.from) {
+    where.push('c.created_at >= ?');
+    params.push(filter.from);
+  }
+  if (filter.to) {
+    where.push('c.created_at < ?');
+    params.push(filter.to);
+  }
   const rows = db
     .prepare(
       `SELECT c.id, c.customer_name, c.customer_type, c.status, c.created_at,
@@ -117,9 +135,10 @@ export function listCases(): CaseSummary[] {
                 WHERE r.case_id = c.id
                 ORDER BY d.created_at DESC LIMIT 1) AS decided_by
          FROM cases c
+        ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
         ORDER BY strftime('%Y-%m-%d %H:%M:%S', c.created_at) DESC, c.id`,
     )
-    .all() as (Omit<CaseRow, 'payload'> & { decided_by: string | null })[];
+    .all(...params) as (Omit<CaseRow, 'payload'> & { decided_by: string | null })[];
   return rows.map((r) => ({
     id: r.id,
     customerName: r.customer_name,

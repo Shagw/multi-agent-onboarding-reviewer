@@ -70,3 +70,13 @@ export const decisionSchema: z.ZodType<DecisionRequest> = z.object({
   reviewer: z.string().trim().min(1).max(80),
   comment: z.string().max(1000).optional(),
 });
+
+/** Normalises any ISO date/datetime to the stored UTC format so string comparison in SQL is correct. */
+const isoInstant = z
+  .string()
+  .refine((v) => !Number.isNaN(Date.parse(v)), 'expected an ISO date or datetime')
+  .transform((v) => new Date(v).toISOString());
+
+export const caseListQuerySchema = z
+  .object({ from: isoInstant.optional(), to: isoInstant.optional() })
+  .refine((q) => !q.from || !q.to || q.from < q.to, { message: '`from` must be before `to`' });

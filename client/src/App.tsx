@@ -3,6 +3,7 @@ import type { CaseSummary, MetaResponse } from '../../shared/contracts';
 import { api } from './api';
 import { CaseList } from './components/CaseList';
 import { CaseView } from './components/CaseView';
+import { DEFAULT_DATE_FILTER, toApiRange, type DateFilterValue } from './components/DateFilter';
 import { NewCaseForm } from './components/NewCaseForm';
 import { Badge } from './components/ui';
 
@@ -12,22 +13,32 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [dateFilter, setDateFilter] = useState<DateFilterValue>(DEFAULT_DATE_FILTER);
+  const [loading, setLoading] = useState(false);
 
   const refreshCases = useCallback(async () => {
+    const range = toApiRange(dateFilter);
+    if (range.from && range.to && range.from >= range.to) return; // invalid custom range – shown in the UI
+    setLoading(true);
     try {
-      const list = await api.listCases();
+      const list = await api.listCases(range);
       setCases(list);
       setError(null);
       setSelected((cur) => cur ?? list[0]?.id ?? null);
     } catch {
       setError('Cannot reach the API. Start the server with `npm run dev -w server` (port 4000).');
+    } finally {
+      setLoading(false);
     }
-  }, []);
+  }, [dateFilter]);
 
   useEffect(() => {
     refreshCases();
-    api.meta().then(setMeta).catch(() => undefined);
   }, [refreshCases]);
+
+  useEffect(() => {
+    api.meta().then(setMeta).catch(() => undefined);
+  }, []);
 
   return (
     <div className="app">
@@ -54,6 +65,9 @@ export default function App() {
             setSelected(id);
           }}
           onNew={() => setCreating(true)}
+          dateFilter={dateFilter}
+          onDateFilterChange={setDateFilter}
+          loading={loading}
         />
         <main className="main">
           {creating ? (
