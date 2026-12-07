@@ -279,6 +279,8 @@ The routing decision and its reasons are stored on the run (`routing_reasons`) a
 - `executeDecision()` is the single place where a case outcome changes. It runs in **one SQL transaction**: insert the decision, update the case, complete the run, write the audit events.
 - Guards: the run must be in the expected state, and `decisions.run_id` is `UNIQUE`, so a run cannot be decided twice (HTTP 409).
 - Humans can override the AI; overrides are flagged (`overrodeAi`) in the audit log and in the UI.
+- **Sanctions control:** a sanctions hard-stop can never be approved by the system. A human may approve it only with a written justification of at least `sanctionsOverrideMinJustification` (20) characters – e.g. a confirmed false-positive name match – otherwise the API returns 400. The override is recorded as a `SANCTIONS_OVERRIDE` audit event and shown as a *Sanctions override* badge.
+- **One outcome per case:** once a case is APPROVED or REJECTED, any older run still awaiting a human is closed for decisions (409).
 - Every case shows **who** executed its outcome: `APPROVED · ⚙ Auto`, `APPROVED · 👤 Human`, `REJECTED · 👤 Human` (exposed in the API as `decisionChannel: AUTO | HUMAN`).
 
 ---

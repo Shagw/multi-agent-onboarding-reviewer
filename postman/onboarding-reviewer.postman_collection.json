@@ -20,6 +20,10 @@
     {
       "key": "newCaseId",
       "value": ""
+    },
+    {
+      "key": "sanctionsRunId",
+      "value": ""
     }
   ],
   "item": [
@@ -368,6 +372,100 @@
             "body": {
               "mode": "raw",
               "raw": "{ \"decision\": \"APPROVE\", \"reviewer\": \"Someone Else\" }"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Sanctions override control",
+      "description": "A sanctions hard-stop can be approved only by a human with a written justification (min 20 characters). Rejection needs no justification. Each request below depends on the previous one.",
+      "item": [
+        {
+          "name": "Run review on sanctions case (captures sanctionsRunId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test('hard-stop flagged', () => pm.expect(j.run.hardStop).to.eql(true));",
+                  "pm.collectionVariables.set('sanctionsRunId', j.run.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cases/CASE-004-SANCTIONS/runs",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"autonomyMode\": \"EXCEPTION_ONLY\" }"
+            }
+          }
+        },
+        {
+          "name": "Approve without justification (expect 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/runs/{{sanctionsRunId}}/decision",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"decision\": \"APPROVE\", \"reviewer\": \"Compliance Analyst\", \"comment\": \"looks fine\" }"
+            }
+          }
+        },
+        {
+          "name": "Approve with justification (sanctions override)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('override audited', () => pm.expect(pm.response.json().audit.map(e => e.event)).to.include('SANCTIONS_OVERRIDE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/runs/{{sanctionsRunId}}/decision",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"APPROVE\",\n  \"reviewer\": \"Compliance Analyst\",\n  \"comment\": \"False positive: DOB and nationality differ from the list entry.\"\n}"
             }
           }
         }

@@ -43,6 +43,7 @@ interface RunRow {
   started_at: string;
   finished_at: string | null;
   decided_by: string | null;
+  hard_stop: 0 | 1;
 }
 
 interface StepRow {
@@ -94,6 +95,7 @@ const toRun = (r: RunRow): WorkflowRun => ({
   confidence: r.confidence,
   routingReasons: JSON.parse(r.routing_reasons) as string[],
   terminationReason: r.termination_reason,
+  hardStop: r.hard_stop === 1,
   decidedBy: r.decided_by,
   decisionChannel: channelOrNull(r.decided_by),
   startedAt: r.started_at,
@@ -216,7 +218,10 @@ export function completeRun(id: string): void {
 export function getRun(id: string): WorkflowRun | undefined {
   const row = db
     .prepare(
-      `SELECT r.*, d.decided_by
+      `SELECT r.*, d.decided_by,
+              EXISTS (SELECT 1 FROM agent_steps s
+                       WHERE s.run_id = r.id AND s.agent_name = 'RISK_INDICATOR' AND s.status = 'SUCCESS'
+                         AND json_extract(s.output_json, '$.hardStop') = 1) AS hard_stop
          FROM workflow_runs r LEFT JOIN decisions d ON d.run_id = r.id
         WHERE r.id = ?`,
     )
@@ -227,7 +232,10 @@ export function getRun(id: string): WorkflowRun | undefined {
 export function listRunsForCase(caseId: string): WorkflowRun[] {
   const rows = db
     .prepare(
-      `SELECT r.*, d.decided_by
+      `SELECT r.*, d.decided_by,
+              EXISTS (SELECT 1 FROM agent_steps s
+                       WHERE s.run_id = r.id AND s.agent_name = 'RISK_INDICATOR' AND s.status = 'SUCCESS'
+                         AND json_extract(s.output_json, '$.hardStop') = 1) AS hard_stop
          FROM workflow_runs r LEFT JOIN decisions d ON d.run_id = r.id
         WHERE r.case_id = ?
         ORDER BY r.started_at DESC`,

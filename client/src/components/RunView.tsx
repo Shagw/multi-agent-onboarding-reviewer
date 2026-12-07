@@ -117,11 +117,22 @@ function Findings({ findings }: { findings: Finding[] }) {
   );
 }
 
-function DecisionPanel({ detail, onDecided }: { detail: RunDetail; onDecided: (d: RunDetail) => void }) {
+function DecisionPanel({
+  detail,
+  minJustification,
+  onDecided,
+}: {
+  detail: RunDetail;
+  minJustification: number;
+  onDecided: (d: RunDetail) => void;
+}) {
   const [reviewer, setReviewer] = useState('');
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState<Decision | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const hardStop = detail.run.hardStop;
+  const justificationLength = comment.trim().length;
+  const approveBlocked = hardStop && justificationLength < minJustification;
 
   const submit = async (decision: Decision) => {
     if (!reviewer.trim()) {
@@ -133,6 +144,7 @@ function DecisionPanel({ detail, onDecided }: { detail: RunDetail; onDecided: (d
     try {
       onDecided(await api.decide(detail.run.id, { decision, reviewer: reviewer.trim(), comment: comment.trim() || undefined }));
     } catch (e) {
+      // The server enforces the sanctions rule too; show its message if the UI check is bypassed.
       setError(e instanceof ApiError ? e.message : 'Failed to record decision');
     } finally {
       setBusy(null);
@@ -140,7 +152,14 @@ function DecisionPanel({ detail, onDecided }: { detail: RunDetail; onDecided: (d
   };
 
   return (
-    <Card title="Human decision required" className="card-accent">
+    <Card title="Human decision required" className={hardStop ? 'card-danger' : 'card-accent'}>
+      {hardStop && (
+        <div className="note danger" role="alert">
+          <strong>Sanctions hard-stop.</strong> The applicant matched a (synthetic) sanctions list entry. Reject unless you have
+          confirmed the match is a <em>false positive</em>. Approving requires a written justification of at least{' '}
+          {minJustification} characters, recorded in the audit log as a sanctions override.
+        </div>
+      )}
       <p className="small muted">
         The AI recommendation is advisory. Only this action changes the case outcome, and it is recorded
         against your name in the audit log.
@@ -151,14 +170,30 @@ function DecisionPanel({ detail, onDecided }: { detail: RunDetail; onDecided: (d
           <input value={reviewer} onChange={(e) => setReviewer(e.target.value)} placeholder="e.g. Compliance Analyst" maxLength={80} />
         </label>
         <label className="grow">
-          Comment
-          <input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Reason for decision (optional)" maxLength={1000} />
+          {hardStop ? `Justification (required to approve, min ${minJustification} characters)` : 'Comment'}
+          <input
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder={hardStop ? 'e.g. False positive: DOB and nationality differ from the list entry' : 'Reason for decision (optional)'}
+            maxLength={1000}
+            aria-invalid={hardStop && justificationLength > 0 && approveBlocked}
+          />
+          {hardStop && (
+            <span className={`small ${approveBlocked ? 'muted' : 'ok'}`}>
+              {justificationLength}/{minJustification} characters
+            </span>
+          )}
         </label>
       </div>
       {error && <p className="error">{error}</p>}
       <div className="btn-row">
-        <button className="btn btn-good" disabled={busy !== null} onClick={() => submit('APPROVE')}>
-          {busy === 'APPROVE' ? 'Approving…' : 'Approve onboarding'}
+        <button
+          className="btn btn-good"
+          disabled={busy !== null || approveBlocked}
+          title={approveBlocked ? 'Enter a justification to approve a sanctions hard-stop' : undefined}
+          onClick={() => submit('APPROVE')}
+        >
+          {busy === 'APPROVE' ? 'Approving…' : hardStop ? 'Approve (sanctions override)' : 'Approve onboarding'}
         </button>
         <button className="btn btn-bad" disabled={busy !== null} onClick={() => submit('REJECT')}>
           {busy === 'REJECT' ? 'Rejecting…' : 'Reject onboarding'}
@@ -171,10 +206,13 @@ function DecisionPanel({ detail, onDecided }: { detail: RunDetail; onDecided: (d
 export function RunView({
   detail,
   meta,
+  caseClosed,
   onDecided,
 }: {
   detail: RunDetail;
   meta: MetaResponse | null;
+  /** The case already has a final outcome from another run. */
+  caseClosed: boolean;
   onDecided: (d: RunDetail) => void;
 }) {
   const { run, decision } = detail;
@@ -233,7 +271,19 @@ export function RunView({
         </div>
       </Card>
 
-      {run.state === 'AWAITING_HUMAN' && !decision && <DecisionPanel detail={detail} onDecided={onDecided} />}
+      {run.state === 'AWAITING_HUMAN' && !decision && caseClosed && (
+        <Card title="No decision needed">
+          <p className="small muted">This case was already decided in another review run, so this older run is closed for decisions.</p>
+        </Card>
+      )}
+
+      {run.state === 'AWAITING_HUMAN' && !decision && !caseClosed && (
+        <DecisionPanel
+          detail={detail}
+          minJustification={meta?.policy.sanctionsOverrideMinJustification ?? 20}
+          onDecided={onDecided}
+        />
+      )}
 
       {decision && (
         <Card title="Executed action" actions={<ChannelBadge channel={decision.decisionChannel} />}>
@@ -243,8 +293,15 @@ export function RunView({
             {run.recommendation && run.recommendation !== 'REFER' && run.recommendation !== decision.decision && (
               <> · <Badge tone="warn">Overrode AI recommendation</Badge></>
             )}
+            {run.hardStop && decision.decision === 'APPROVE' && (
+              <> · <Badge tone="bad">Sanctions override</Badge></>
+            )}
           </p>
-          {decision.comment && <p className="small">“{decision.comment}”</p>}
+          {decision.comment && (
+            <p className="small">
+              {run.hardStop && decision.decision === 'APPROVE' ? <strong>Justification: </strong> : null}“{decision.comment}”
+            </p>
+          )}
         </Card>
       )}
 

@@ -132,7 +132,7 @@ export function CaseView({ caseId, meta, onChanged }: Props) {
         </Card>
       )}
 
-      {run && <RunView key={run.run.id} detail={run} meta={meta} onDecided={onDecided} />}
+      {run && <RunView key={run.run.id} detail={run} meta={meta} caseClosed={closed} onDecided={onDecided} />}
     </div>
   );
 }

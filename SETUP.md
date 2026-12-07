@@ -115,6 +115,7 @@ npm run dev -w client     # UI, proxies /api → http://localhost:4000
 2. Select **CASE-001-CLEAN**, keep *Human review on exception*, click **Run review** → `APPROVED · ⚙ Auto`.
 3. Select **CASE-003-ID-MISMATCH**, run a review → `AWAITING_HUMAN`; enter a reviewer name and approve or reject → `· 👤 Human`.
 4. Select **CASE-007-BROKEN-AGENT**, run a review → the execution trace shows three `INVALID_OUTPUT` attempts and the case is referred to a human.
+5. Select **CASE-004-SANCTIONS**, run a review → stage 2 is skipped; **Approve** stays disabled until you enter a justification of at least 20 characters.
 
 Quick API check:
 
@@ -129,7 +130,7 @@ curl http://localhost:4000/api/meta        # agents, active LLM, autonomy policy
 
 1. Postman → **Import** → select `postman/onboarding-reviewer.postman_collection.json`.
 2. The collection variable `baseUrl` is `http://localhost:4000`.
-3. Run requests top to bottom: metadata → cases → reviews in both autonomy modes → run detail → human decision. `runId` is captured automatically after each review.
+3. Run requests top to bottom: metadata → cases → reviews in both autonomy modes → run detail → human decision → sanctions override control. `runId` / `sanctionsRunId` are captured automatically.
 4. Requests named *"expect 400"* / *"expect 409"* demonstrate validation and state guards – those errors are intended.
 
 ---
@@ -140,11 +141,11 @@ curl http://localhost:4000/api/meta        # agents, active LLM, autonomy policy
 npm test
 ```
 
-Runs 12 tests (Node test runner via `tsx`) against an **in-memory** database with the mock LLM – your local data and API keys are not touched. Expected output ends with:
+Runs 17 tests (Node test runner via `tsx`) against an **in-memory** database with the mock LLM – your local data and API keys are not touched. Expected output ends with:
 
 ```
-ℹ tests 12
-ℹ pass 12
+ℹ tests 17
+ℹ pass 17
 ℹ fail 0
 ```
 
@@ -188,6 +189,7 @@ npm run dev                      # re-seeds the 8 synthetic cases
 | Narrative shows *"LLM narrative unavailable (401 … Invalid API Key)"* | The Groq key is wrong or revoked. Create a new key and update `server/.env`. |
 | Narrative shows *"… model_not_found"* | The model is not available to your key. List models with `curl -H "Authorization: Bearer $GROQ_API_KEY" https://api.groq.com/openai/v1/models` and set `GROQ_MODEL`. |
 | `409 Case is already APPROVED/REJECTED` | Expected: decided cases are closed. Use another case or reset the data (section 10). |
+| `400 Approving a sanctions hard-stop requires a written justification…` | Expected: enter a justification of at least 20 characters, or reject. |
 | `npm install` fails building `better-sqlite3` | Install native build tools (see section 1) and run `npm install` again. |
 | Unsupported engine / syntax errors on start | Upgrade Node.js to 22.12+ (`node -v`). |
 

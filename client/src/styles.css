@@ -249,3 +249,9 @@ input:focus, textarea:focus, .btn:focus-visible { outline: 2px solid var(--prima
 .date-filter .error { padding: 0 14px; margin: 0 0 8px; }
 .list-count { padding: 4px 14px 6px; border-top: 1px solid var(--border); }
 .case-item-date { font-size: 11px; color: var(--muted); }
+
+/* Sanctions override */
+.card-danger { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad); }
+.note.danger { background: var(--bad-bg); color: var(--bad); margin: 0 0 8px; }
+.ok { color: var(--good); }
+input[aria-invalid='true'] { border-color: var(--bad); }

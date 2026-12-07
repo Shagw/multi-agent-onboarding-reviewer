@@ -229,6 +229,8 @@ export interface WorkflowRun {
   /** Why the autonomy policy routed (or did not route) this run to a human. */
   routingReasons: string[];
   terminationReason: string | null;
+  /** True when the risk gate returned a sanctions hard-stop on this run. */
+  hardStop: boolean;
   decidedBy: string | null;
   decisionChannel: DecisionChannel | null;
   startedAt: string;
@@ -266,7 +268,12 @@ export interface AgentDescriptor {
 export interface MetaResponse {
   agents: AgentDescriptor[];
   llm: 'mock-llm' | 'claude' | 'groq';
-  policy: { minConfidenceForAuto: number; autoExecutableDecisions: readonly Decision[] };
+  policy: {
+    minConfidenceForAuto: number;
+    autoExecutableDecisions: readonly Decision[];
+    /** Minimum justification length a human must give to approve a sanctions hard-stop. */
+    sanctionsOverrideMinJustification: number;
+  };
   supervisor: {
     maxAttemptsPerAgent: number;
     agentTimeoutMs: number;

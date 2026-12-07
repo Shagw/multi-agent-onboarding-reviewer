@@ -57,6 +57,8 @@ The decision is made by deterministic, typed rules. **The LLM only writes the re
 - **State machine:** `PENDING → RUNNING → AWAITING_HUMAN → COMPLETED` (or `FAILED`); illegal transitions throw.
 - **Failure handling:** per attempt timeout (2 s specialists, 30 s LLM agent), 3 attempts with exponential backoff, runtime output validation, a global budget of 12 attempts per run. An agent that still fails yields a `FAILED` outcome → REFER → human. The workflow never crashes on agent failure.
 - **Termination:** all stages done · hard-stop · retries exhausted · budget exhausted · supervisor error · human decision. The reason is stored on each run.
+- **Sanctions control:** a sanctions hard-stop is never auto-executed. A human may reject it, or approve it only with a written justification of at least 20 characters (e.g. a confirmed false-positive name match). The server enforces this, and the override is audited as `SANCTIONS_OVERRIDE`.
+- **One outcome per case:** once a case is approved or rejected, older review runs still waiting for a human can no longer change it (409).
 - **Autonomy modes:** `HUMAN_APPROVAL` (a human decides every case) and `EXCEPTION_ONLY` (only clean APPROVE with confidence ≥ 0.85 and complete analysis executes automatically; REFER, REJECT, failures and low confidence go to a human).
 - **Auditability:** every agent attempt is stored in `agent_steps`; every state change, retry, routing decision and executed decision is stored in `audit_log`. Both are append-only, enforced by SQLite triggers. The UI shows the trace, findings, rationale, routing reasons and who executed the outcome (`APPROVED · Auto` / `· Human`).
 
@@ -74,11 +76,11 @@ The decision is made by deterministic, typed rules. **The LLM only writes the re
 - Create (JSON editor), upload (`.json`) or select synthetic cases; 8 seeded scenarios covering clean, missing documents, identity mismatch, sanctions, PEP/business, and flaky, broken and slow agents.
 - Four specialised agents with typed contracts and runtime validation; supervisor with staged, parallel, controlled hand-offs.
 - Final recommendation with rationale and an LLM narrative (Groq, Claude or mock).
-- Both autonomy modes; human approve/reject with comment; AI overrides flagged.
+- Both autonomy modes; human approve/reject with comment; AI overrides flagged; sanctions approvals require a justification.
 - Execution trace, per-agent findings, workflow diagram and audit log in the UI.
 - Sidebar filters by created date (presets and custom range) and by outcome × Auto/Human.
 - REST API with validation (400) and state guards (409); Postman collection.
-- 12 automated tests.
+- 17 automated tests.
 
 ## Known limitations
 
@@ -96,7 +98,8 @@ The decision is made by deterministic, typed rules. **The LLM only writes the re
 - **SQL injection:** every query uses bound parameters; SQL lives only in the repository.
 - **Input validation:** every request body and query parameter is validated with Zod; agent outputs are validated before use.
 - **Prompt-injection containment:** LLM output never influences the decision or any action; it is display text only.
-- **Integrity:** the audit log and agent trace are append-only at the database level; decisions are transactional and one per run.
+- **Integrity:** the audit log and agent trace are append-only at the database level; decisions are transactional, one per run and one final outcome per case.
+- **Sanctions control:** approving a sanctions hard-stop requires a human and a written justification, enforced server-side (400 otherwise) and audited as `SANCTIONS_OVERRIDE`.
 - **CORS** is restricted to the client origin; JSON body size is limited to 1 MB.
 - **Missing for production:** authentication, authorisation (maker-checker), rate limiting, TLS, encryption at rest, PII redaction in logs.
 
@@ -129,7 +132,7 @@ Gates before each step: **shadow mode** (record what the policy *would* do next 
 | Suite | Verifies |
 |---|---|
 | `server/test/autonomyPolicy.test.ts` | HUMAN_APPROVAL always routes to a human; clean approvals auto-execute; **REJECT is never auto-executed**; REFER, low confidence, incomplete analysis and recommendation-agent failure go to a human |
-| `server/test/workflow.test.ts` | Auto-approve end to end with stage order; sanctions early termination; retry after crash; retry after timeout; invalid output ×3 → REFER to a human; human decides exactly once (409 on repeat); audit tables reject UPDATE/DELETE |
+| `server/test/workflow.test.ts` | Auto-approve end to end with stage order; sanctions early termination; retry after crash; retry after timeout; invalid output ×3 → REFER to a human; human decides exactly once (409 on repeat); an older pending run cannot flip a decided case; **sanctions override**: approval without justification refused (400), the system can never approve, justified approval audited, rejection needs no justification; audit tables reject UPDATE/DELETE |
 
 The tests were confirmed to catch real regressions: allowing auto-reject in the policy makes 2 tests fail.
 
@@ -138,6 +141,7 @@ The tests were confirmed to catch real regressions: allowing auto-reject in the 
 Small, descriptive commits on `main`, one per feature:
 
 ```
+Require written justification to approve a sanctions hard-stop; one outcome per case
 Add setup instructions (SETUP.md)
 Add automated tests, brief README and detailed design doc
 Add created-date filter (presets + custom range) and widen sidebar

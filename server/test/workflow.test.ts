@@ -99,6 +99,67 @@ describe('multi-agent workflow', () => {
     );
   });
 
+  it('does not let an older pending run flip a case that is already decided', async () => {
+    const first = await review('CASE-005-PEP-BUSINESS', 'HUMAN_APPROVAL');
+    const second = await review('CASE-005-PEP-BUSINESS', 'HUMAN_APPROVAL');
+    executeDecision({ runId: second.runId, decision: 'REJECT', actor: 'human:A', allowFromState: 'AWAITING_HUMAN' });
+    assert.throws(
+      () => executeDecision({ runId: first.runId, decision: 'APPROVE', actor: 'human:B', allowFromState: 'AWAITING_HUMAN' }),
+      (e: unknown) => e instanceof ActionError && e.httpStatus === 409,
+    );
+    assert.equal(repo.getCase('CASE-005-PEP-BUSINESS')!.status, 'REJECTED');
+  });
+
+  describe('sanctions override control', () => {
+    const sanctionsRun = async (suffix: string) => {
+      const c: OnboardingCase = { ...cases.get('CASE-004-SANCTIONS')!, id: `CASE-SANCTIONS-${suffix}` };
+      repo.insertCase(c);
+      cases.set(c.id, c);
+      const { run, runId } = await review(c.id, 'EXCEPTION_ONLY');
+      assert.equal(run.hardStop, true);
+      assert.equal(run.state, 'AWAITING_HUMAN');
+      return { runId, caseId: c.id };
+    };
+    const isActionError = (status: number) => (e: unknown) => e instanceof ActionError && e.httpStatus === status;
+
+    it('refuses to approve a sanctions hard-stop without a written justification', async () => {
+      const { runId } = await sanctionsRun('NOJUST');
+      for (const comment of [undefined, '', '   ', 'looks fine']) {
+        assert.throws(
+          () => executeDecision({ runId, decision: 'APPROVE', actor: 'human:Analyst', comment, allowFromState: 'AWAITING_HUMAN' }),
+          isActionError(400),
+        );
+      }
+      assert.equal(repo.getRun(runId)!.state, 'AWAITING_HUMAN', 'a refused approval must not change state');
+      assert.equal(repo.getDecision(runId), null);
+    });
+
+    it('never lets the system approve a sanctions hard-stop', async () => {
+      const { runId } = await sanctionsRun('SYSTEM');
+      assert.throws(
+        () => executeDecision({ runId, decision: 'APPROVE', actor: 'system:autonomy-policy', comment: 'x'.repeat(50), allowFromState: 'AWAITING_HUMAN' }),
+        isActionError(409),
+      );
+    });
+
+    it('allows a justified human approval and records a SANCTIONS_OVERRIDE audit event', async () => {
+      const { runId, caseId } = await sanctionsRun('JUSTIFIED');
+      const justification = 'False positive: DOB and nationality differ from the list entry.';
+      executeDecision({ runId, decision: 'APPROVE', actor: 'human:Analyst', comment: justification, allowFromState: 'AWAITING_HUMAN' });
+      assert.equal(repo.getCase(caseId)!.status, 'APPROVED');
+      const override = repo.listAudit(runId).find((e) => e.event === 'SANCTIONS_OVERRIDE');
+      assert.deepEqual(override?.detail, { justification });
+      assert.equal(override?.actor, 'human:Analyst');
+    });
+
+    it('still allows rejection of a sanctions hard-stop without a comment', async () => {
+      const { runId, caseId } = await sanctionsRun('REJECT');
+      executeDecision({ runId, decision: 'REJECT', actor: 'human:Analyst', allowFromState: 'AWAITING_HUMAN' });
+      assert.equal(repo.getCase(caseId)!.status, 'REJECTED');
+      assert.ok(!repo.listAudit(runId).some((e) => e.event === 'SANCTIONS_OVERRIDE'));
+    });
+  });
+
   it('keeps the audit trail append-only at the database level', () => {
     assert.throws(() => db.prepare(`UPDATE audit_log SET event = 'TAMPERED'`).run(), /append-only/);
     assert.throws(() => db.prepare(`DELETE FROM audit_log`).run(), /append-only/);

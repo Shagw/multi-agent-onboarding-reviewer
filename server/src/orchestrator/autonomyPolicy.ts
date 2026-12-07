@@ -15,11 +15,14 @@ export interface AutonomyPolicyConfig {
   minConfidenceForAuto: number;
   /** Which decisions may ever be executed without a human. Adverse actions stay human. */
   autoExecutableDecisions: readonly Decision[];
+  /** A human may approve a sanctions hard-stop only with a written justification of at least this length. */
+  sanctionsOverrideMinJustification: number;
 }
 
 export const DEFAULT_POLICY: AutonomyPolicyConfig = {
   minConfidenceForAuto: 0.85,
   autoExecutableDecisions: ['APPROVE'],
+  sanctionsOverrideMinJustification: 20,
 };
 
 export type RoutingDecision =
