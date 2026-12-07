@@ -9,7 +9,26 @@ A full-stack TypeScript app in which specialised AI agents work together to revi
 
 > All data in this project is synthetic. No real customer or banking information is used.
 
-## Running the backend
+## Running
+
+```bash
+npm install          # from the repo root (npm workspaces: server + client)
+npm run dev          # API on :4000 and UI on http://localhost:5173
+```
+
+### Frontend (React + Vite)
+
+`npm run dev -w client` → http://localhost:5173 (proxies `/api` to the server on :4000).
+
+- **Case list**: seeded and user-created synthetic cases with live status.
+- **Case view**: customer profile, identity, address, employment/company, supporting documents, risk indicators.
+- **Create / upload**: edit a synthetic JSON template or upload a `.json` file; server-side contract errors are shown per field.
+- **Run review**: choose autonomy mode (*Human approval required* or *Human review on exception*).
+- **Run view**: AI recommendation + confidence, LLM-written narrative, basis (rationale), routing reasons, termination reason;
+  4-stage workflow diagram; per-agent findings; execution trace (every attempt with status, duration, error, input/output JSON); audit log.
+- **Human decision**: approve / reject with reviewer name and comment – the only way a referred case changes outcome; overrides of the AI are flagged.
+
+## Running the backend only
 
 ```bash
 npm install                 # from the repo root (npm workspaces)

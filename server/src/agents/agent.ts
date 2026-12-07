@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type {
-  AgentName,
+  AgentDescriptor,
   DocumentCompletenessOutput,
   Finding,
   IdentityConsistencyOutput,
@@ -14,13 +14,7 @@ import type { LLMProvider } from '../llm/provider.js';
  * workflow, the typed input it accepts and an output schema the supervisor
  * validates at runtime before anything is handed to the next stage.
  */
-export interface AgentDefinition {
-  name: AgentName;
-  goal: string;
-  role: string;
-  consumes: string;
-  produces: string;
-}
+export type AgentDefinition = AgentDescriptor;
 
 export interface AgentContext {
   runId: string;

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
-import type { AgentName, OnboardingCase, RunDetail } from '../../../shared/contracts.js';
+import type { AgentName, CaseDetailResponse, MetaResponse, OnboardingCase, RunDetail } from '../../../shared/contracts.js';
 import * as repo from '../db/repo.js';
 import { ActionError, executeDecision } from '../orchestrator/actionExecutor.js';
 import { DEFAULT_POLICY } from '../orchestrator/autonomyPolicy.js';
@@ -21,7 +21,8 @@ export function createApiRouter(supervisor: Supervisor): Router {
   };
 
   r.get('/meta', (_req, res) => {
-    res.json({ agents: supervisor.agentDefinitions, llm: supervisor.llmName, policy: DEFAULT_POLICY, supervisor: DEFAULT_CONFIG });
+    const meta: MetaResponse = { agents: supervisor.agentDefinitions, llm: supervisor.llmName, policy: DEFAULT_POLICY, supervisor: DEFAULT_CONFIG };
+    res.json(meta);
   });
 
   r.get('/cases', (_req, res) => res.json(repo.listCases()));
@@ -29,7 +30,8 @@ export function createApiRouter(supervisor: Supervisor): Router {
   r.get('/cases/:id', (req: Request<{ id: string }>, res) => {
     const c = repo.getCase(req.params.id);
     if (!c) return res.status(404).json({ error: 'Case not found' });
-    res.json({ ...c, runs: repo.listRunsForCase(req.params.id) });
+    const body: CaseDetailResponse = { ...c, runs: repo.listRunsForCase(req.params.id) };
+    res.json(body);
   });
 
   r.post('/cases', (req, res) => {

@@ -102,7 +102,7 @@ export function listCases(): CaseSummary[] {
   const rows = db
     .prepare(
       `SELECT id, customer_name, customer_type, status, created_at
-         FROM cases ORDER BY created_at DESC, id`,
+         FROM cases ORDER BY strftime('%Y-%m-%d %H:%M:%S', created_at) DESC, id`,
     )
     .all() as Omit<CaseRow, 'payload'>[];
   return rows.map((r) => ({

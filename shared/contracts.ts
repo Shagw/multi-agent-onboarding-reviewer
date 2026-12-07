@@ -243,3 +243,32 @@ export interface DecisionRequest {
   reviewer: string;
   comment?: string;
 }
+
+// ---------- Metadata ----------
+
+export interface AgentDescriptor {
+  name: AgentName;
+  goal: string;
+  role: string;
+  consumes: string;
+  produces: string;
+}
+
+export interface MetaResponse {
+  agents: AgentDescriptor[];
+  llm: 'mock-llm' | 'claude' | 'groq';
+  policy: { minConfidenceForAuto: number; autoExecutableDecisions: readonly Decision[] };
+  supervisor: {
+    maxAttemptsPerAgent: number;
+    agentTimeoutMs: number;
+    llmAgentTimeoutMs: number;
+    backoffMs: number;
+    maxTotalAttempts: number;
+  };
+}
+
+export interface CaseDetailResponse {
+  data: OnboardingCase;
+  status: CaseStatus;
+  runs: WorkflowRun[];
+}
