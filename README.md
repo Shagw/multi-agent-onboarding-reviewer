@@ -8,7 +8,7 @@ Specialised AI agents, coordinated by a supervisor, review a **synthetic** banki
 npm install
 cp server/.env.example server/.env   # optional: add GROQ_API_KEY; without it a mock LLM is used
 npm run dev                          # API http://localhost:4000 · UI http://localhost:5173
-npm test                             # automated tests
+npm test                             # backend + frontend automated tests
 ```
 
 **Full setup guide (prerequisites, configuration, Postman, tests, troubleshooting): [`SETUP.md`](SETUP.md).** Postman collection: `postman/onboarding-reviewer.postman_collection.json`. Full design notes: [`docs/DESIGN.md`](docs/DESIGN.md).
@@ -80,7 +80,7 @@ The decision is made by deterministic, typed rules. **The LLM only writes the re
 - Execution trace, per-agent findings, workflow diagram and audit log in the UI.
 - Sidebar filters by created date (presets and custom range) and by outcome × Auto/Human.
 - REST API with validation (400) and state guards (409); Postman collection.
-- 17 automated tests.
+- 34 automated tests: 17 backend and 17 frontend.
 
 ## Known limitations
 
@@ -89,7 +89,7 @@ The decision is made by deterministic, typed rules. **The LLM only writes the re
 - SQLite, single node; no migrations framework.
 - Agent rules are simple heuristics; no real document verification, OCR or screening.
 - Policy thresholds are static and not versioned per run yet.
-- No frontend tests; backend tests cover policy and workflow.
+- No browser end-to-end tests (e.g. Playwright); frontend tests render components in jsdom with the API mocked.
 
 ## Security considerations
 
@@ -127,20 +127,31 @@ Gates before each step: **shadow mode** (record what the policy *would* do next 
 
 ## Automated tests
 
-`npm test` uses Node's test runner via `tsx`. The tests use real agents, the real supervisor and real SQL against in-memory SQLite, with a mock LLM.
+`npm test` runs both suites (34 tests).
+
+**Backend** (Node test runner via `tsx`): real agents, real supervisor and real SQL against in-memory SQLite, with the mock LLM.
 
 | Suite | Verifies |
 |---|---|
 | `server/test/autonomyPolicy.test.ts` | HUMAN_APPROVAL always routes to a human; clean approvals auto-execute; **REJECT is never auto-executed**; REFER, low confidence, incomplete analysis and recommendation-agent failure go to a human |
 | `server/test/workflow.test.ts` | Auto-approve end to end with stage order; sanctions early termination; retry after crash; retry after timeout; invalid output ×3 → REFER to a human; human decides exactly once (409 on repeat); an older pending run cannot flip a decided case; **sanctions override**: approval without justification refused (400), the system can never approve, justified approval audited, rejection needs no justification; audit tables reject UPDATE/DELETE |
 
-The tests were confirmed to catch real regressions: allowing auto-reject in the policy makes 2 tests fail.
+**Frontend** (Vitest + React Testing Library in jsdom; fixtures are typed against the shared contracts, and the API client is mocked).
+
+| Suite | Verifies |
+|---|---|
+| `client/src/components/RunView.test.tsx` | Sanctions decision panel: warning shown, **Approve disabled until a ≥ 20-character justification**, trimmed reviewer and justification sent, rejection allowed without one, server refusal message shown; normal case needs no comment but needs a reviewer name; older runs of a decided case show no decision panel; executed sanctions approval labelled as an override with its justification |
+| `client/src/components/CaseList.test.tsx` | Outcome badges show Auto vs Human; filtering by outcome × channel; empty outcome chips hidden; date presets reported and custom range inputs shown |
+| `client/src/components/DateFilter.test.ts` | UI date presets → exact API ranges (today, last 7 / 30 days, custom range with an inclusive "To" day, open-ended ranges), with a fixed clock |
+
+The tests were confirmed to catch real regressions: allowing auto-reject in the policy fails 2 backend tests, and removing the UI justification check fails a frontend test.
 
 ## Commit history
 
 Small, descriptive commits on `main`, one per feature:
 
 ```
+Add frontend tests (Vitest + React Testing Library)
 Require written justification to approve a sanctions hard-stop; one outcome per case
 Add setup instructions (SETUP.md)
 Add automated tests, brief README and detailed design doc

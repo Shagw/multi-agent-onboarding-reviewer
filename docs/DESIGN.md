@@ -507,4 +507,4 @@ Running any case in **HUMAN_APPROVAL** mode always ends in `AWAITING_HUMAN`.
 | **SQLite** | Zero setup for reviewers; the repository is the only place that would change for PostgreSQL |
 | **Synchronous review request** | Simple and fast (< 1 s with Groq). For long-running agents the run could move to a job queue, with the UI polling `GET /api/runs/:id` – the state machine already supports this |
 
-**Known limitations:** no authentication (the reviewer name is free text); single-process lock against concurrent runs of the same case; agent rules are intentionally simple and illustrative. Automated tests: `npm test` (see README).
+**Known limitations:** no authentication (the reviewer name is free text); single-process lock against concurrent runs of the same case; agent rules are intentionally simple and illustrative. Automated tests: `npm test` runs 17 backend and 17 frontend tests (see README).

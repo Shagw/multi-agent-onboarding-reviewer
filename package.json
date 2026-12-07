@@ -10,7 +10,7 @@
     "build": "npm run build -w server && npm run build -w client",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w client",
     "seed": "npm run seed -w server",
-    "test": "npm test -w server"
+    "test": "npm test -w server && npm test -w client"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"

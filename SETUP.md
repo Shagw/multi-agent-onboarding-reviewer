@@ -141,13 +141,14 @@ curl http://localhost:4000/api/meta        # agents, active LLM, autonomy policy
 npm test
 ```
 
-Runs 17 tests (Node test runner via `tsx`) against an **in-memory** database with the mock LLM – your local data and API keys are not touched. Expected output ends with:
+Runs both suites – your local data and API keys are not touched:
 
-```
-ℹ tests 17
-ℹ pass 17
-ℹ fail 0
-```
+| Suite | Tool | Tests | Run only this suite |
+|---|---|---|---|
+| Backend | Node test runner via `tsx`, **in-memory** SQLite, mock LLM | 17 | `npm test -w server` |
+| Frontend | Vitest + React Testing Library (jsdom), API mocked | 17 | `npm test -w client` (watch mode: `npm run test:watch -w client`) |
+
+Expected output ends with `ℹ pass 17 / ℹ fail 0` (backend) and `Tests 17 passed (17)` (frontend).
 
 Type checking for both projects:
 
